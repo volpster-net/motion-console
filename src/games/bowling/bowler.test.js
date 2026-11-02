@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BODY, length, sub } from '../baseball/body.js';
-import { HAND_OFFSET, SLIDE_Z, STANCE_ARM, STANCE_Z, bowlerPose } from './bowler.js';
+import { HAND_OFFSET, SLIDE_Z, STANCE_ARM, STANCE_Z, bowlerPose, standingPose } from './bowler.js';
 
 const distance = (a, b) => length(sub(a, b));
 
@@ -45,5 +45,39 @@ describe('bowlerPose', () => {
         }
       }
     }
+  });
+
+  it('bowls left-handed as a mirror image: the ball on the left of the body', () => {
+    for (const x of [-0.3, 0, 0.25]) {
+      const right = bowlerPose({ x, walk: 1, armDeg: 0, holding: true });
+      const left = bowlerPose({ x, walk: 1, armDeg: 0, holding: true, hand: 'left' });
+      // Either way the ball is on its line…
+      expect(left.rHand[0]).toBeCloseTo(x, 1);
+      // …but the body is on the other side of it.
+      const middle = (pose) => (pose.lHip[0] + pose.rHip[0]) / 2;
+      expect(middle(right)).toBeLessThan(x);
+      expect(middle(left)).toBeGreaterThan(x);
+      // A left-hander slides on the right foot.
+      expect(left.lAnkle[2]).toBeCloseTo(right.lAnkle[2], 6);
+      expect(left.head[1]).toBeCloseTo(right.head[1], 6);
+    }
+  });
+});
+
+describe('standingPose', () => {
+  it('stands centred where it is put, on the floor', () => {
+    for (const hand of /** @type {const} */ (['right', 'left'])) {
+      const pose = standingPose({ x: 0.8, z: -1, hand });
+      expect((pose.lHip[0] + pose.rHip[0]) / 2).toBeCloseTo(0.8, 6);
+      expect(pose.lHip[2]).toBeCloseTo(-1, 1);
+      expect(Math.min(pose.lHeel[1], pose.rHeel[1])).toBeLessThan(0.1);
+    }
+  });
+
+  it('cheers with the ball up over its head, and hops', () => {
+    const still = standingPose({ x: 0, z: 0 });
+    const cheering = standingPose({ x: 0, z: 0, cheer: 1, hop: 0.1 });
+    expect(cheering.rHand[1]).toBeGreaterThan(cheering.head[1]);
+    expect(cheering.lAnkle[1]).toBeCloseTo(still.lAnkle[1] + 0.1, 6);
   });
 });

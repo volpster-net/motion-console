@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { createPlayer } from '../baseball/players.js';
 import { ballInHand } from './bowler.js';
+import { CHARACTERS } from './characters.js';
 import { pinSpots } from './lane.js';
 
 const COLORS = {
@@ -63,7 +64,7 @@ const STANCE_EYE = { back: 11, height: 2.8 };
 
 /**
  * @param {HTMLCanvasElement} canvas
- * @param {typeof import('./index.js').CONFIG} config
+ * @param {typeof import('./config.js').CONFIG} config
  */
 export function createRenderer(canvas, config) {
   const lane = config.lane;
@@ -248,17 +249,59 @@ export function createRenderer(canvas, config) {
     roughness: 0.12,
     metalness: 0.15,
   });
-  const ball = mesh(new THREE.SphereGeometry(lane.ballRadius, 40, 28), ballMaterial);
+  const ballGeometry = new THREE.SphereGeometry(lane.ballRadius, 40, 28);
+  disposables.push(ballGeometry);
+  const ball = mesh(ballGeometry, ballMaterial);
   ball.castShadow = true;
   scene.add(ball);
   let lastRolled = 0;
 
-  // ---- The bowler ---------------------------------------------------------
-  // Home Run Derby's cartoon player, in a bowling shirt, posed by bowler.js.
-  const bowler = createPlayer({});
-  bowler.root.traverse((part) => (part.castShadow = true));
-  scene.add(bowler.root);
+  // ---- The bowlers --------------------------------------------------------
+  // Home Run Derby's cartoon player, dressed up as each character (characters.js)
+  // in their bowling shirt, posed by bowler.js. Each holds their own ball until it's rolled.
+  const figures = new Map(
+    CHARACTERS.map((character) => {
+      const player = createPlayer({ look: character.look });
+      player.dress(character.shirt);
+      const material = ballMaterial.clone();
+      material.color.set(character.ball);
+      const held = mesh(ballGeometry, material);
+      held.castShadow = true;
+      player.root.traverse((part) => (part.castShadow = true));
+      player.root.visible = false;
+      held.visible = false;
+      scene.add(player.root, held);
+      return [character.id, { player, held }];
+    }),
+  );
   const joint = (q) => at(q[0], q[1], q[2]);
+
+  // ---- The character select stage -----------------------------------------
+  // Only seen while picking a bowler: the camera stands on the lane looking back
+  // up the approach, so behind the bowlers there's a wall with the alley's sign,
+  // and a spotlight on whoever is picked.
+  const backdrop = new THREE.Group();
+  const wall = mesh(
+    new THREE.BoxGeometry(pairWidth * 5, 5, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0x1b2340, roughness: 0.9 }),
+  );
+  wall.position.set(0, 2.4, -5.6);
+  const sign = mesh(
+    new THREE.PlaneGeometry(4.2, 0.66),
+    new THREE.MeshStandardMaterial({
+      map: maskingTexture,
+      emissive: 0xffffff,
+      emissiveMap: maskingTexture,
+      emissiveIntensity: 0.35,
+    }),
+  );
+  // The sign faces the camera (three.js's +z), above the bowlers' heads.
+  sign.position.set(0, 2.85, -5.54);
+  backdrop.add(wall, sign);
+  backdrop.visible = false;
+  scene.add(backdrop);
+  const spotlight = new THREE.SpotLight(0xfff3d6, 0, 9, 0.32, 0.6, 1.2);
+  scene.add(spotlight, spotlight.target);
 
   // The guide is a line from the ball, turned to the chosen angle: a group
   // pivoting at the ball, holding a strip that runs ahead of it all the way to
@@ -295,30 +338,64 @@ export function createRenderer(canvas, config) {
   }
 
   /**
+   * @typedef {{
+   *   character: import('./characters.js').Character,
+   *   pose: Record<string, number[]>,   every joint, from bowler.js
+   *   holdingBall: boolean,             their ball in their (bowling) hand
+   * }} Figure
+   *
    * @param {{
    *   now: number,
-   *   view: 'approach' | 'follow' | 'pins',
-   *   holdX: number,                       where the ball is held across the foul line
-   *   aimAngle: number,                    the chosen angle, degrees (positive = right)
-   *   adjusting: 'position' | 'angle',     what the D-pad changes: the guide glows while angling
-   *   holding: boolean,                    the player is gripping it (A held)
-   *   showGuide: boolean,
+   *   view: 'approach' | 'follow' | 'pins' | 'lineup',
+   *   figures: Figure[],                   who's on screen; the first is the one bowling
+   *   guide: { holdX: number, aimAngle: number, angling: boolean } | null,
+   *                                        the aiming line: where the ball is held across the foul
+   *                                        line, the chosen angle (degrees, positive = right), and
+   *                                        whether the D-pad is angling it (it glows)
    *   lane: import('./lane.js').Lane | null,  the ball in play, if any
    *   pins: import('./lane.js').Pin[],
    *   pinTime: number,                     the lane's clock (s), for falling pins
-   *   ballColor: string,
-   *   bowler: Record<string, number[]>,    every joint, from bowlerPose()
+   *   shot?: { eye: number[], target: number[], fov: number },
+   *                                        the 'lineup' camera, in lane coordinates
+   *   spotlight?: number[] | null,         a spotlight on this spot, in the lineup
    * }} state
    */
   function draw(state) {
     const dt = lastDrawAt === null ? 0 : Math.min(0.1, (state.now - lastDrawAt) / 1000);
     lastDrawAt = state.now;
 
-    // The ball: in play, or waiting at the foul line.
+    // The bowlers, each with their ball in hand until it's rolled.
+    const shown = new Set();
+    for (const { character, pose, holdingBall } of state.figures) {
+      const figure = figures.get(character.id);
+      if (!figure) continue;
+      shown.add(character.id);
+      figure.player.root.visible = true;
+      figure.player.pose(pose, joint);
+      figure.held.visible = holdingBall;
+      if (holdingBall) figure.held.position.copy(joint(ballInHand(pose, lane.ballRadius)));
+    }
+    for (const [id, figure] of figures) {
+      if (shown.has(id)) continue;
+      figure.player.root.visible = false;
+      figure.held.visible = false;
+    }
+
+    const lineup = state.view === 'lineup';
+    backdrop.visible = lineup;
+    spotlight.intensity = lineup && state.spotlight ? 6 : 0;
+    if (state.spotlight) {
+      const [x, y, z] = state.spotlight;
+      spotlight.position.copy(at(x, 4.2, z + 1.6));
+      spotlight.target.position.copy(at(x, y, z));
+    }
+
+    // The ball in play, rolling down the lane.
     const rolling = state.lane?.ball;
     if (rolling && !rolling.inPit) {
       const y = rolling.gutter ? lane.ballRadius - 0.06 : lane.ballRadius;
       ball.visible = true;
+      ballMaterial.color.set(state.figures[0]?.character.ball ?? '#6c3bd1');
       ball.position.copy(at(rolling.x, y, rolling.z));
       // Roll it by however far it travelled since last frame, around the axis across its path.
       const moved = rolling.rolled - lastRolled;
@@ -331,33 +408,29 @@ export function createRenderer(canvas, config) {
         // A hooking ball also spins sideways.
         ball.rotateOnWorldAxis(travel, -rolling.spin * dt * 12);
       }
-    } else if (rolling) {
-      ball.visible = false;
     } else {
-      // Not rolled yet: in the bowler's hand.
-      ball.visible = true;
-      lastRolled = 0;
-      ball.position.copy(joint(ballInHand(state.bowler, lane.ballRadius)));
+      // Not rolled yet (it's in the bowler's hand), or gone into the pit.
+      ball.visible = false;
+      if (!rolling) lastRolled = 0;
     }
-    ballMaterial.color.set(state.ballColor);
-    bowler.dress(state.ballColor);
-    bowler.pose(state.bowler, joint);
 
-    guide.visible = state.showGuide;
-    guide.position.copy(at(state.holdX, 0.003, -0.2));
-    // Turning right in lane terms is towards three.js's negative x.
-    guide.rotation.y = (-state.aimAngle * Math.PI) / 180;
-    const angling = state.adjusting === 'angle';
-    guideMaterial.color.set(angling ? COLORS.guideAngling : COLORS.guide);
-    guideMaterial.opacity = angling ? 0.8 : 0.35;
+    guide.visible = state.guide !== null;
+    if (state.guide) {
+      guide.position.copy(at(state.guide.holdX, 0.003, -0.2));
+      // Turning right in lane terms is towards three.js's negative x.
+      guide.rotation.y = (-state.guide.aimAngle * Math.PI) / 180;
+      const { angling } = state.guide;
+      guideMaterial.color.set(angling ? COLORS.guideAngling : COLORS.guide);
+      guideMaterial.opacity = angling ? 0.8 : 0.35;
+    }
 
     // Pins.
-    const shown = new Set();
+    const standing = new Set();
     for (const pin of state.pins) {
-      shown.add(pin.n);
+      standing.add(pin.n);
       posePin(pinMeshes.get(pin.n), pin, state.pinTime, state.now);
     }
-    for (const [n, pinMesh] of pinMeshes) if (!shown.has(n)) pinMesh.visible = false;
+    for (const [n, pinMesh] of pinMeshes) if (!standing.has(n)) pinMesh.visible = false;
 
     moveCamera(state, dt);
     renderer.render(scene, camera);
@@ -388,6 +461,7 @@ export function createRenderer(canvas, config) {
     pinMesh.position.copy(base);
   }
 
+  let lastView = null;
   /** Glides the camera towards where it should be for this moment. */
   function moveCamera(state, dt) {
     const rolling = state.lane?.ball;
@@ -397,9 +471,14 @@ export function createRenderer(canvas, config) {
     // zoomed in, the pins look much closer while the bowler stays the same size.
     let fov = WIDE_FOV;
     // Straight behind the bowler, looking straight down the lane.
-    const bowlerZ = state.bowler.lHip[2];
-    const bowlerX = (state.bowler.lHip[0] + state.bowler.rHip[0]) / 2;
-    if (state.view === 'follow' && rolling) {
+    const bowler = state.figures[0]?.pose;
+    const bowlerZ = bowler ? bowler.lHip[2] : -2.3;
+    const bowlerX = bowler ? (bowler.lHip[0] + bowler.rHip[0]) / 2 : 0;
+    if (state.view === 'lineup' && state.shot) {
+      eye = at(...state.shot.eye);
+      target = at(...state.shot.target);
+      fov = state.shot.fov;
+    } else if (state.view === 'follow' && rolling) {
       const z = Math.max(bowlerZ - 3.5, Math.min(rolling.z - 2.4, lane.headPinZ - 3.6));
       // Near the bowler it stays high behind them, passing over their head;
       // once clear, it drops down behind the ball.
@@ -420,6 +499,9 @@ export function createRenderer(canvas, config) {
       target = at(bowlerX, -0.8, bowlerZ + 13);
       fov = STANCE_FOV;
     }
+    // Cutting between the lineup and the lane is a jump, not a long glide across the alley.
+    if ((state.view === 'lineup') !== (lastView === 'lineup')) dt = 0;
+    lastView = state.view;
     const glide = state.view === 'follow' ? 1 - Math.exp(-dt / 0.12) : 1 - Math.exp(-dt / 0.35);
     cameraAt.lerp(eye, dt === 0 ? 1 : glide);
     lookAt.lerp(target, dt === 0 ? 1 : glide);
@@ -484,14 +566,16 @@ export function createRenderer(canvas, config) {
     /** Releases the GPU memory and the WebGL context, so starting again doesn't pile them up. */
     destroy() {
       for (const item of new Set(disposables)) item.dispose();
-      bowler.root.traverse((part) => {
-        if (!(part instanceof THREE.Mesh)) return;
-        part.geometry.dispose();
-        for (const material of [part.material].flat()) {
-          material.map?.dispose();
-          material.dispose();
-        }
-      });
+      for (const { player } of figures.values()) {
+        player.root.traverse((part) => {
+          if (!(part instanceof THREE.Mesh)) return;
+          part.geometry.dispose();
+          for (const material of [part.material].flat()) {
+            material.map?.dispose();
+            material.dispose();
+          }
+        });
+      }
       renderer.dispose();
       renderer.forceContextLoss();
     },

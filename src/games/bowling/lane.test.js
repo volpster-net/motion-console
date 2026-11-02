@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIG } from './index.js';
+import { CONFIG } from './config.js';
 import {
   isSplit,
   laneSettled,

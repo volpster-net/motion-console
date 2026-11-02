@@ -56,6 +56,13 @@ export const INPUT = Object.freeze({
   MOTION: 'motion',
   /** d: { id: 'a' | 'recenter' | 'home', down: boolean } — sent on both press and release. */
   BUTTON: 'button',
+  /**
+   * d: { value: string, done: boolean } — what's typed in the phone's text box
+   * (see OUTPUT.ASK_TEXT). Sent on every keystroke, so the console can show
+   * it as it's typed, and once more with `done: true` when the player taps Done.
+   * Anyone in the room can send anything here: read it with parseText().
+   */
+  TEXT: 'text',
 });
 
 /** `output` messages: console → one controller, things the phone should do. */
@@ -65,7 +72,39 @@ export const OUTPUT = Object.freeze({
    * navigator.vibrate(): one duration in ms, or alternating buzz/pause durations.
    */
   VIBRATE: 'vibrate',
+  /**
+   * d: { label: string, value: string, maxLength: number } — open a text box on
+   * the phone, over its buttons, with the phone's own keyboard: for typing a
+   * name, say. What's typed comes back as INPUT.TEXT.
+   */
+  ASK_TEXT: 'ask-text',
+  /** d: {} — close the text box, if it's open. */
+  END_TEXT: 'end-text',
 });
+
+/** The longest text a phone may send, whatever a game asks for. */
+export const MAX_TEXT_LENGTH = 32;
+
+/**
+ * Cleans up text typed on a phone: drops control characters, squashes runs of
+ * spaces, and cuts it to `maxLength` characters. Returns '' for anything
+ * that isn't a string. It's still plain text: escape it before putting it
+ * into HTML.
+ *
+ * @param {unknown} value
+ * @param {number} [maxLength]
+ * @returns {string}
+ */
+export function parseText(value, maxLength = MAX_TEXT_LENGTH) {
+  if (typeof value !== 'string') return '';
+  const limit = Math.max(0, Math.min(MAX_TEXT_LENGTH, maxLength));
+  const clean = value
+    .replace(/\s+/gu, ' ')
+    .replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '')
+    .trimStart();
+  // Cut by characters, not UTF-16 units, so an emoji isn't split in half.
+  return [...clean].slice(0, limit).join('');
+}
 
 /** Longest vibration a phone will accept from the console, so a bug can't buzz it forever. */
 export const MAX_VIBRATION_MS = 1000;

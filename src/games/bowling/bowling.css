@@ -22,7 +22,7 @@
   inset: 10px 12px auto;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(9, 1fr) 1.4fr 1.2fr;
+  grid-template-columns: 1.6fr repeat(9, 1fr) 1.4fr 1.2fr;
   border: 2px solid var(--ink);
   border-radius: 10px;
   overflow: hidden;
@@ -78,6 +78,23 @@
   font-weight: 800;
   line-height: 28px;
   font-variant-numeric: tabular-nums;
+}
+
+/* The bowler's name, on a stripe of their shirt colour. */
+.bw-frame.is-name small {
+  background: var(--shirt);
+  color: #fff;
+}
+
+.bw-frame.is-name b {
+  display: grid;
+  align-items: center;
+  padding: 0 8px;
+  overflow: hidden;
+  font-size: 18px;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bw-frame.is-total b {
@@ -206,9 +223,9 @@
 }
 
 .bw-readout:empty,
-.bw[data-phase='title'] .bw-prompt,
+.bw[data-phase='setup'] .bw-prompt,
 .bw[data-phase='over'] .bw-prompt,
-.bw[data-phase='title'] .bw-readout {
+.bw[data-phase='setup'] .bw-readout {
   display: none;
 }
 
@@ -226,12 +243,20 @@
   background: rgb(238 241 245 / 0.86);
 }
 
-.bw:not([data-phase='title']):not([data-phase='over']) .bw-screen {
+.bw:not([data-phase='setup']):not([data-phase='over']) .bw-screen {
   display: none;
 }
 
-.bw[data-phase='title'] .bw-card-row {
+.bw[data-phase='setup'] .bw-card-row {
   visibility: hidden;
+}
+
+/* The setup screens sit over the 3D scene rather than covering it. */
+.bw[data-phase='setup'] .bw-screen {
+  display: block;
+  padding: 0;
+  background: none;
+  text-align: left;
 }
 
 .bw-screen h1 {
@@ -248,6 +273,19 @@
 .bw-rules b,
 .bw-hint b {
   color: var(--ink);
+}
+
+.bw kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 0.3em;
+  border-radius: 0.35em;
+  background: var(--ink);
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  line-height: 1.4;
+  text-align: center;
 }
 
 .bw-cta {
@@ -332,6 +370,394 @@
   }
 }
 
+/* ---- Landing screen: the logo over the demo rolls (attract.js) ---------- */
+.bw-landing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  padding: 3% 24px 4%;
+  text-align: center;
+  /* Darker at the top and bottom, so the words read over the lane. */
+  background: linear-gradient(
+    rgb(10 13 24 / 0.78),
+    rgb(10 13 24 / 0) 34%,
+    rgb(10 13 24 / 0) 66%,
+    rgb(10 13 24 / 0.82)
+  );
+}
+
+.bw-logo {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1.5vw, 20px);
+  margin: 0;
+  transition: opacity 0.3s;
+}
+
+/* The big screen's strike clip takes the logo's place for a moment. */
+.bw:has(.bw-clip:not([hidden])) .bw-logo,
+.bw:has(.bw-clip:not([hidden])) .bw-tagline {
+  opacity: 0;
+}
+
+.bw-logo-word {
+  display: flex;
+  font-size: clamp(48px, 9.5vw, 132px);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: #ffd34d;
+  -webkit-text-stroke: 0.04em #1b1f2e;
+  paint-order: stroke fill;
+  text-shadow:
+    0 0.06em 0 #c4402f,
+    0 0.12em 0 #1b1f2e,
+    0 0.2em 0.3em rgb(0 0 0 / 0.5);
+}
+
+/* Each letter bobs in turn, like a wave rolling through. */
+.bw-logo-word span {
+  display: inline-block;
+  animation: bw-letter 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 0.09s);
+}
+
+.bw-logo-pin {
+  width: clamp(26px, 4.4vw, 58px);
+  height: auto;
+  filter: drop-shadow(0 6px 6px rgb(0 0 0 / 0.4));
+  transform-origin: 50% 100%;
+  animation: bw-pin-wobble 2.4s ease-in-out infinite;
+}
+
+.bw-logo-pin.is-right {
+  animation-delay: -1.2s;
+}
+
+.bw-tagline {
+  margin: 10px 0 0;
+  max-width: none !important;
+  font-size: clamp(14px, 1.7vw, 20px);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #fff !important;
+  text-shadow: 0 2px 6px rgb(0 0 0 / 0.6);
+  transition: opacity 0.3s;
+}
+
+.bw-landing-foot {
+  grid-row: 3;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.bw-press {
+  margin: 0;
+  padding: 12px 28px;
+  border-radius: 999px;
+  background: #fff;
+  font-size: clamp(18px, 2.4vw, 30px);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+.bw-landing .bw-hint {
+  margin: 0;
+  color: #e6ebf1 !important;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.7);
+}
+
+.bw-landing .bw-hint b {
+  color: #ffd34d;
+}
+
+/* ---- Setup: choose your bowler, your name, your hand -------------------- */
+.bw-setup {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 12px;
+  padding: 3% 3% 2.5%;
+}
+
+.bw-setup-head {
+  text-align: center;
+}
+
+.bw-setup .eyebrow {
+  color: #ffd34d;
+}
+
+.bw-setup h2 {
+  margin: 4px 0 0;
+  font-size: clamp(26px, 3.6vw, 48px);
+  font-weight: 900;
+  line-height: 1.1;
+  color: #fff;
+  text-shadow: 0 3px 10px rgb(0 0 0 / 0.55);
+}
+
+.bw-keys {
+  justify-self: center;
+  margin: 0;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.9);
+  max-width: none !important;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink) !important;
+}
+
+/* Choosing: four cards along the bottom, one under each bowler. */
+.bw-roster {
+  align-self: end;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.6%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bw-pick {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 14px 12px;
+  border: 3px solid transparent;
+  border-top: 8px solid var(--shirt);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.82);
+  opacity: 0.8;
+  transition:
+    transform 0.2s cubic-bezier(0.2, 1.5, 0.4, 1),
+    opacity 0.2s,
+    border-color 0.2s;
+}
+
+.bw-pick.is-picked {
+  border-color: var(--shirt);
+  border-top-color: var(--shirt);
+  background: #fff;
+  opacity: 1;
+  transform: translateY(-8px) scale(1.04);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 0.35);
+}
+
+.bw-pick-name {
+  font-size: clamp(18px, 2.2vw, 28px);
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.bw-pick-tag {
+  min-height: 2.6em;
+  margin: 0;
+  font-size: clamp(11px, 1.15vw, 14px);
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.bw-stats {
+  display: grid;
+  gap: 3px;
+  margin: 4px 0 0;
+}
+
+.bw-stats div {
+  display: grid;
+  grid-template-columns: 4.6em 1fr;
+  align-items: center;
+}
+
+.bw-stats dt {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.bw-stats dd {
+  display: flex;
+  gap: 3px;
+  margin: 0;
+}
+
+.bw-stats i {
+  flex: 1;
+  max-width: 22px;
+  height: 9px;
+  border-radius: 3px;
+  background: rgb(27 31 46 / 0.12);
+}
+
+.bw-stats i.is-on {
+  background: var(--shirt);
+}
+
+/* Name and hand: the bowler on the left (in 3D), the words on the right. */
+.bw-setup.is-side {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto 1fr auto;
+  align-content: stretch;
+}
+
+.bw-setup.is-side > * {
+  grid-column: 2;
+}
+
+.bw-setup.is-side .bw-setup-head {
+  align-self: end;
+  text-align: left;
+}
+
+.bw-nameplate {
+  align-self: start;
+  display: flex;
+  align-items: center;
+  max-width: 100% !important;
+  margin: 0;
+  padding: 0.25em 0.5em;
+  border: 4px solid var(--shirt);
+  border-radius: 18px;
+  background: #fff;
+  font-size: clamp(32px, 5vw, 64px);
+  font-weight: 900;
+  line-height: 1.2;
+  color: var(--ink) !important;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.35);
+}
+
+.bw-name-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bw-nameplate.is-empty .bw-name-text {
+  color: #b5bcc6;
+}
+
+.bw-caret {
+  flex: none;
+  width: 0.08em;
+  height: 1em;
+  margin-left: 0.05em;
+  border-radius: 2px;
+  background: var(--shirt);
+  animation: bw-blink 1s steps(1) infinite;
+}
+
+.bw-side-note {
+  margin: 0;
+  font-size: 18px;
+  color: #fff !important;
+  text-shadow: 0 2px 6px rgb(0 0 0 / 0.6);
+}
+
+.bw-hands {
+  align-self: start;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  max-width: 440px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bw-hand {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 14px 10px 12px;
+  border: 4px solid transparent;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.78);
+  opacity: 0.75;
+  font-size: 22px;
+  transition:
+    transform 0.2s cubic-bezier(0.2, 1.5, 0.4, 1),
+    opacity 0.2s;
+}
+
+.bw-hand.is-picked {
+  border-color: var(--shirt);
+  background: #fff;
+  opacity: 1;
+  transform: scale(1.06);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.35);
+}
+
+.bw-hand-icon {
+  width: 72px;
+  height: 72px;
+}
+
+.bw-hand-icon.is-left {
+  transform: scaleX(-1);
+}
+
+.bw-howto {
+  max-width: 520px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.88);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.bw-howto p {
+  margin: 0;
+  max-width: none;
+}
+
+.bw-howto p + p {
+  margin-top: 6px;
+}
+
+.bw-howto b {
+  color: var(--ink);
+}
+
+.bw-setup.is-side .bw-keys {
+  justify-self: start;
+}
+
+@keyframes bw-letter {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-0.12em) rotate(-3deg);
+  }
+}
+
+@keyframes bw-pin-wobble {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+
+@keyframes bw-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
 @keyframes bw-pulse {
   50% {
     opacity: 0.55;
@@ -355,7 +781,20 @@
 @media (prefers-reduced-motion: reduce) {
   .bw-cta,
   .bw-callout.is-shown,
-  .bw-clip {
+  .bw-clip,
+  .bw-logo-word span,
+  .bw-logo-pin,
+  .bw-caret {
     animation: none;
   }
+}
+
+/* Before the game, the sound switch moves out of the way of the cards, to the top left. */
+.bw[data-phase='setup'] .bw-sound {
+  top: 16px;
+  bottom: auto;
+}
+
+.bw-setup-head .eyebrow {
+  max-width: none;
 }

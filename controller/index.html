@@ -65,6 +65,21 @@
 
         <p id="sensor-warning" class="sensor-warning" hidden></p>
 
+        <!-- A game asked for some text, such as your name: typed with the phone's keyboard. -->
+        <form id="text-form" class="text-panel" novalidate hidden>
+          <label id="text-label" class="eyebrow" for="text-input">Your name</label>
+          <input
+            id="text-input"
+            class="text-input"
+            autocomplete="off"
+            autocapitalize="words"
+            autocorrect="off"
+            spellcheck="false"
+            enterkeyhint="done"
+          />
+          <button class="btn btn-primary btn-large" type="submit">Done</button>
+        </form>
+
         <div class="pad-controls">
           <div class="dpad" role="group" aria-label="D-pad">
             <button id="up-btn" class="pad-btn dpad-up" type="button" aria-label="Up">

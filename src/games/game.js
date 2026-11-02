@@ -44,6 +44,13 @@
  *   Hear phone input: `onInput(INPUT.MOTION, …)` or `onInput(INPUT.BUTTON, …)`. Returns an unsubscribe function.
  * @property {(playerId: string, pattern: number | number[]) => boolean} vibrate
  *   Buzz one player's phone. `pattern` is as for navigator.vibrate().
+ * @property {(playerId: string, prompt: import('../console/channel-host.js').TextPrompt) => boolean} askText
+ *   Open a text box on one player's phone, with its keyboard, over its buttons:
+ *   `askText(id, { label: 'Your name', maxLength: 12 })`. Each keystroke arrives
+ *   as `onInput(INPUT.TEXT, …)` with `{ value, done }`; read it with parseText().
+ *   Close it with endText() (it's closed for you when the game stops).
+ * @property {(playerId: string) => boolean} endText
+ *   Close a text box opened with askText().
  *
  * @typedef {GameMeta & {
  *   start: (container: HTMLElement, controller: GameController) => void,

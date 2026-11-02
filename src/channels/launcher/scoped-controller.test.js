@@ -16,6 +16,8 @@ function fakeApi() {
     players: { list: () => [], get: () => undefined, onChange: subscribe },
     onInput: (_type, fn) => subscribe(fn),
     vibrate: vi.fn(() => true),
+    askText: vi.fn(() => true),
+    endText: vi.fn(() => true),
   };
 }
 
@@ -71,5 +73,20 @@ describe('createScopedController', () => {
     setMuted(false);
     api.emit({ id: 'a' });
     expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes text boxes the game left open on phones when disposed', () => {
+    const api = fakeApi();
+    const { controller, dispose } = createScopedController(api);
+    controller.askText('p1', { label: 'Your name' });
+    controller.askText('p2', { label: 'Your name' });
+    controller.endText('p2');
+    expect(api.askText).toHaveBeenCalledWith('p1', { label: 'Your name' });
+    api.endText.mockClear();
+    dispose();
+    expect(api.endText).toHaveBeenCalledTimes(1);
+    expect(api.endText).toHaveBeenCalledWith('p1');
+    // A stopped game can't open new ones.
+    expect(controller.askText('p1', { label: 'Again' })).toBe(false);
   });
 });

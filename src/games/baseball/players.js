@@ -36,14 +36,22 @@ const material = (color, roughness = 0.6, extra = {}) =>
 /**
  * Builds one player: his body parts in their own group, ready to be posed.
  *
- * @param {{ bat?: boolean, helmet?: boolean, glove?: boolean, cap?: boolean }} kit
+ * `look` dresses up a named character (Bowling's bowlers): their skin and
+ * hair colours, a hair style, and a simple face, since the select screen
+ * shows them from the front. Without it, it's the plain ballplayer.
+ *
+ * @param {{
+ *   bat?: boolean, helmet?: boolean, glove?: boolean, cap?: boolean,
+ *   look?: import('../bowling/characters.js').Look,
+ * }} kit
  */
 export function createPlayer(kit) {
   const root = new THREE.Group();
+  const look = kit.look;
   const shirt = material(0x1f9bf0, 0.65);
   const capColor = material(0x1f9bf0, kit.helmet ? 0.2 : 0.45);
-  const skin = material(COLORS.skin, 0.7);
-  const hair = material(COLORS.hair, 0.8);
+  const skin = material(look?.skin ?? COLORS.skin, 0.7);
+  const hair = material(look?.hair ?? COLORS.hair, 0.8);
 
   // Stripes for the pants and shoes: white with thin stripes in the team colour.
   const stripeCanvas = document.createElement('canvas');
@@ -138,12 +146,18 @@ export function createPlayer(kit) {
     head.add(topHalf(R * 1.06, capColor, 0.46));
     const brim = ball(R * 0.9, capColor, [0.85, 0.1, 0.8], head);
     brim.position.set(0, R * 0.3, -R * 0.75);
+  } else if (look) {
+    addHair(head, look, hair, R, topHalf, ball);
   } else {
     head.add(topHalf(R * 1.05, hair));
   }
-  const hairBack = topHalf(R * 1.04, hair, 0.5);
-  hairBack.rotation.x = Math.PI / 2 - 0.35;
-  head.add(hairBack);
+  if (!look) {
+    const hairBack = topHalf(R * 1.04, hair, 0.5);
+    hairBack.rotation.x = Math.PI / 2 - 0.35;
+    head.add(hairBack);
+  } else {
+    addFace(head, look, hair, R, ball);
+  }
 
   // ---- The bat: big, yellow and glossy, turned from a profile --------------
   let bat = null;
@@ -267,6 +281,124 @@ export function createPlayer(kit) {
   }
 
   return { root, dress, pose };
+}
+
+/**
+ * A character's hair (see createPlayer's `look`). The head's own axes: x to
+ * the side, y up, z out of the back of the head (the face is towards -z).
+ *
+ * @param {THREE.Group} head
+ * @param {import('../bowling/characters.js').Look} look
+ * @param {THREE.Material} hair
+ * @param {number} R  the head's radius
+ * @param {(radius: number, mat: THREE.Material, reach?: number) => THREE.Mesh} topHalf
+ * @param {(radius: number, mat: THREE.Material, scale?: number[], parent?: THREE.Object3D) => THREE.Mesh} ball
+ */
+function addHair(head, look, hair, R, topHalf, ball) {
+  /** Hair down the back of the head, from the crown to about ear height. */
+  const back = (radius, reach, tilt) => {
+    const mesh = topHalf(radius, hair, reach);
+    mesh.rotation.x = Math.PI / 2 - tilt;
+    head.add(mesh);
+    return mesh;
+  };
+  switch (look.hairStyle) {
+    case 'buzz':
+      // Cropped close: a thin cap, low at the back.
+      head.add(topHalf(R * 1.02, hair, 0.4));
+      back(R * 1.015, 0.45, 0.3);
+      break;
+    case 'spiky': {
+      head.add(topHalf(R * 1.05, hair, 0.42));
+      back(R * 1.04, 0.5, 0.35);
+      // A crown of spikes, leaning out from the top of the head.
+      const spike = new THREE.ConeGeometry(R * 0.2, R * 0.6, 10);
+      for (let k = 0; k < 9; k++) {
+        const around = (k / 9) * Math.PI * 2;
+        const out = k === 0 ? 0 : 0.55;
+        const mesh = new THREE.Mesh(spike, hair);
+        const dir = new THREE.Vector3(
+          Math.sin(around) * out,
+          1,
+          Math.cos(around) * out + 0.15,
+        ).normalize();
+        mesh.position.copy(dir).multiplyScalar(R * 1.02);
+        mesh.quaternion.setFromUnitVectors(UP, dir);
+        head.add(mesh);
+      }
+      break;
+    }
+    case 'balding': {
+      // Bald on top, with a fringe round the back and over the ears.
+      const fringe = new THREE.Mesh(
+        new THREE.TorusGeometry(R * 0.9, R * 0.16, 10, 28, Math.PI * 1.25),
+        hair,
+      );
+      // The ring is open at the front: its arc is centred on the back of the head.
+      fringe.rotation.set(Math.PI / 2, 0, -Math.PI * 0.125);
+      fringe.position.set(0, R * 0.05, R * 0.12);
+      head.add(fringe);
+      break;
+    }
+    case 'ponytail': {
+      head.add(topHalf(R * 1.06, hair, 0.46));
+      back(R * 1.05, 0.55, 0.3);
+      // Bangs across the forehead.
+      const bangs = ball(R * 0.7, hair, [1.05, 0.32, 0.5], head);
+      bangs.position.set(0, R * 0.62, -R * 0.62);
+      bangs.rotation.x = -0.5;
+      // The ponytail: tied high at the back, hanging down.
+      const tie = ball(R * 0.24, hair, [1, 1, 1], head);
+      tie.position.set(0, R * 0.42, R * 1.02);
+      const tail = ball(R * 0.3, hair, [0.85, 1.9, 0.85], head);
+      tail.position.set(0, -R * 0.15, R * 1.22);
+      tail.rotation.x = 0.25;
+      if (look.bow) {
+        const bowMaterial = material(look.bow, 0.5);
+        for (const side of [-1, 1]) {
+          const loop = ball(R * 0.17, bowMaterial, [1.3, 0.8, 0.6], head);
+          loop.position.set(side * R * 0.2, R * 0.48, R * 1.1);
+          loop.rotation.z = side * 0.4;
+        }
+        ball(R * 0.08, bowMaterial, [1, 1, 1], head).position.set(0, R * 0.48, R * 1.15);
+      }
+      break;
+    }
+    default:
+      head.add(topHalf(R * 1.05, hair));
+      back(R * 1.04, 0.5, 0.35);
+  }
+}
+
+/** Two dot eyes, eyebrows, a smile, and maybe a mustache: the face is towards the head's -z. */
+function addFace(head, look, hair, R, ball) {
+  const ink = material(0x1b1b22, 0.4);
+  // A point on the face, `x` across and `y` up, just proud of the head's surface.
+  const onFace = (x, y, proud = 0.02) => {
+    const z = -Math.sqrt(Math.max(0, 1 - x * x - y * y));
+    return new THREE.Vector3(x * R, y * R, z * R).multiplyScalar(1 + proud);
+  };
+  for (const side of [-1, 1]) {
+    const eye = ball(R * 0.1, ink, [0.8, 1.25, 0.5], head);
+    eye.position.copy(onFace(side * 0.32, 0.12));
+    eye.lookAt(onFace(side * 0.32, 0.12, 1));
+    // Eyebrows, in the hair colour (tidy and grey for a balding bowler too).
+    const brow = ball(R * 0.13, hair, [1.2, 0.3, 0.4], head);
+    brow.position.copy(onFace(side * 0.33, 0.36));
+    brow.rotation.z = side * -0.15;
+  }
+  // The smile: a short arc, curving up at the ends.
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(R * 0.26, R * 0.035, 8, 20, Math.PI), ink);
+  smile.rotation.z = Math.PI;
+  smile.position.copy(onFace(0, -0.12, -0.02));
+  head.add(smile);
+  if (look.mustache) {
+    for (const side of [-1, 1]) {
+      const half = ball(R * 0.2, hair, [1.2, 0.45, 0.5], head);
+      half.position.copy(onFace(side * 0.14, -0.2, 0.04));
+      half.rotation.z = side * 0.25;
+    }
+  }
 }
 
 /** Both players, drawn together in one 3D scene. */

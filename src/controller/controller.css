@@ -291,3 +291,36 @@ body.controller {
 .btn-recenter.is-down {
   box-shadow: 0 1px 0 var(--line);
 }
+
+/* A text box a game asked for (OUTPUT.ASK_TEXT), in place of the buttons. */
+.text-panel {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+}
+
+.text-panel:not([hidden]) ~ .pad-controls {
+  display: none;
+}
+
+.text-input {
+  width: 100%;
+  max-width: 420px;
+  padding: 14px 16px;
+  border: 3px solid var(--player, var(--accent));
+  border-radius: 16px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 32px;
+  font-weight: 800;
+  text-align: center;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.text-input:focus {
+  outline: none;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--player, var(--accent)) 30%, transparent);
+}

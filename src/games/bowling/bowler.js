@@ -1,7 +1,11 @@
 /**
  * The bowler's body, pose by pose: the same chunky cartoon player as Home Run
- * Derby (../baseball/body.js sizes, ../baseball/players.js draws), right-handed,
- * bowling a four-step approach.
+ * Derby (../baseball/body.js sizes, ../baseball/players.js draws), bowling a
+ * four-step approach, right- or left-handed.
+ *
+ * A left-hander is a right-hander seen in a mirror: every pose is worked out
+ * right-handed and then flipped across the lane. So in every pose, the joints
+ * named `r…` are the bowling side (rHand holds the ball), whichever hand that is.
  *
  *   stance ─(hold A)─▶ step, step, step, step ─▶ slide ─(let go)─▶ follow-through
  *
@@ -41,10 +45,19 @@ const STEPS = 4;
  *   walk: number,       0 standing at the stance, 1 at the end of the slide
  *   armDeg: number,     the bowling arm's swing (see the top of this file)
  *   holding: boolean,   swinging the ball one-handed (A held, or just let go), rather than cradling it
+ *   hand?: Hand,        which hand bowls (right unless it says): a left-hander stands just right of the ball
  * }} state
  * @returns {Record<string, V>}
  */
-export function bowlerPose({ x, walk, armDeg, holding }) {
+export function bowlerPose({ x, walk, armDeg, holding, hand = 'right' }) {
+  if (hand === 'left') return mirror(rightHandedPose({ x: -x, walk, armDeg, holding }));
+  return rightHandedPose({ x, walk, armDeg, holding });
+}
+
+/** @typedef {'right' | 'left'} Hand */
+
+/** @param {{ x: number, walk: number, armDeg: number, holding: boolean }} state */
+function rightHandedPose({ x, walk, armDeg, holding }) {
   const B = BODY;
   const w = clamp(walk, 0, 1);
   const steps = w * STEPS;
@@ -142,6 +155,42 @@ export function bowlerPose({ x, walk, armDeg, holding }) {
     rHeel: rFoot.heel,
     rToe: rFoot.toe,
   };
+}
+
+/**
+ * Standing still facing down the lane, cradling the ball: for the character
+ * select screen, where the camera looks back at the bowlers from the lane.
+ * `cheer` (0 to 1) lifts the ball up overhead in both hands; `hop` lifts the
+ * whole bowler off the floor (m).
+ *
+ * @param {{ x: number, z: number, cheer?: number, hop?: number, breathe?: number, hand?: Hand }} at
+ *   x, z: where the middle of the bowler stands; breathe: -1 to 1, a slight rise and fall
+ */
+export function standingPose({ x, z, cheer = 0, hop = 0, breathe = 0, hand = 'right' }) {
+  const side = hand === 'left' ? -1 : 1;
+  const pose = bowlerPose({
+    x: x + side * HAND_OFFSET,
+    walk: 0,
+    armDeg: STANCE_ARM + clamp(cheer, 0, 1) * 85,
+    holding: false,
+    hand,
+  });
+  const lift = Math.max(0, hop);
+  const offset = /** @type {V} */ ([0, lift, z - STANCE_Z]);
+  const out = {};
+  for (const [name, joint] of Object.entries(pose)) {
+    // Breathing raises the top half a touch; the feet stay put (unless hopping).
+    const upper = !/Ankle|Heel|Toe|Knee/.test(name);
+    out[name] = add(add(joint, offset), [0, upper ? breathe * 0.008 : 0, 0]);
+  }
+  return out;
+}
+
+/** Flips a pose across the lane (x → -x): a right-hander becomes a left-hander. */
+function mirror(pose) {
+  const out = {};
+  for (const [name, [px, py, pz]] of Object.entries(pose)) out[name] = [-px, py, pz];
+  return out;
 }
 
 /** Where the ball sits in the bowling hand: just below the palm. */

@@ -2,7 +2,7 @@ import '../ui/base.css';
 import './controller.css';
 import { createClientId, normalizeRoomCode } from '../core/ids.js';
 import { playerColor, playerLabel } from '../core/players.js';
-import { BUTTONS, INPUT, NS, OUTPUT, parseVibration, SYS } from '../core/protocol.js';
+import { BUTTONS, INPUT, NS, OUTPUT, parseText, parseVibration, SYS } from '../core/protocol.js';
 import { joinRoom } from '../core/transport.js';
 import { renderFatal } from '../ui/fatal.js';
 import { enterFullscreen, keepScreenAwake, vibrate } from './device.js';
@@ -131,6 +131,7 @@ function runSession(room, sensor) {
     new Set(peers.filter((peer) => peer.role === 'console').map((peer) => peer.session));
   let consoleSessions = consoleSessionsIn(room.peers());
   const sayHello = () => room.send(NS.SYS, SYS.HELLO, {});
+  const textBox = createTextBox(room);
 
   room.on('message', (msg) => {
     if (msg.ch === NS.SYS && msg.type === SYS.WELCOME) {
@@ -142,6 +143,11 @@ function runSession(room, sensor) {
       const pattern = parseVibration(msg.d.pattern);
       if (pattern !== null) vibrate(pattern);
     }
+    // …and ask for some text, like a name, typed on the phone's keyboard.
+    if (msg.ch === NS.OUTPUT && msg.type === OUTPUT.ASK_TEXT) textBox.open(msg.d);
+    if (msg.ch === NS.OUTPUT && msg.type === OUTPUT.END_TEXT) textBox.close();
+    // A new channel (back to the menu, say) never inherits a text box.
+    if (msg.ch === NS.SYS && msg.type === SYS.CHANNEL) textBox.close();
   });
 
   room.on('presence', (peers) => {
@@ -186,6 +192,51 @@ function runSession(room, sensor) {
 }
 
 /**
+ * The text box a game can open in place of the buttons (OUTPUT.ASK_TEXT).
+ * Every keystroke is sent, so the TV can show the name as it's typed; Done
+ * sends it once more, finished, and puts the buttons back.
+ *
+ * @param {import('../core/transport.js').Room} room
+ */
+function createTextBox(room) {
+  const form = /** @type {HTMLFormElement} */ ($('#text-form'));
+  const input = /** @type {HTMLInputElement} */ ($('#text-input'));
+  let maxLength = 0;
+  const send = (done) =>
+    room.send(NS.INPUT, INPUT.TEXT, { value: parseText(input.value, maxLength), done });
+
+  input.addEventListener('input', () => send(false));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    send(true);
+    vibrate(30);
+    close();
+  });
+
+  function close() {
+    if (form.hidden) return;
+    form.hidden = true;
+    input.blur();
+  }
+
+  return {
+    /** @param {Record<string, unknown>} d */
+    open(d) {
+      maxLength = Math.max(1, Math.min(32, Number(d.maxLength) || 32));
+      $('#text-label').textContent = parseText(d.label, 40) || 'Type here';
+      input.maxLength = maxLength;
+      input.value = parseText(d.value, maxLength);
+      form.hidden = false;
+      vibrate(20);
+      // Phones only open the keyboard for focus() right after a tap, so this may
+      // just put the cursor there; tapping the box opens the keyboard.
+      input.focus();
+    },
+    close,
+  };
+}
+
+/**
  * Sends `button` messages on press and release. Pointer capture keeps a
  * press alive if the thumb slides off the button. Keyboard keys are bound too,
  * for testing on a desktop.
@@ -214,8 +265,10 @@ function bindButton(el, id, room, { key, onDown }) {
   el.addEventListener('pointercancel', () => set(false));
   el.addEventListener('contextmenu', (event) => event.preventDefault());
 
+  // Typing in a text box isn't pressing buttons.
+  const typing = (event) => event.target instanceof HTMLInputElement;
   window.addEventListener('keydown', (event) => {
-    if (!keys.includes(event.key)) return;
+    if (!keys.includes(event.key) || typing(event)) return;
     event.preventDefault();
     if (!event.repeat) set(true);
   });

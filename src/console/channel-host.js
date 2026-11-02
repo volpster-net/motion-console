@@ -29,6 +29,12 @@
  *   Send in this channel's namespace, to everyone or to one player id.
  * @property {(playerId: string, pattern: number | number[]) => boolean} vibrate
  *   Buzz one player's phone. `pattern` is as for navigator.vibrate().
+ * @property {(playerId: string, prompt: TextPrompt) => boolean} askText
+ *   Open a text box on one player's phone; what they type arrives as `onInput(INPUT.TEXT, …)`.
+ * @property {(playerId: string) => boolean} endText
+ *   Close that player's text box.
+ *
+ * @typedef {{ label: string, value?: string, maxLength?: number }} TextPrompt
  *
  * @typedef {object} Channel
  * @property {string} title
@@ -37,7 +43,7 @@
  *   function. Subscriptions made through `api` are cleaned up automatically.
  */
 import { createEmitter } from '../core/emitter.js';
-import { NS, OUTPUT, SYS } from '../core/protocol.js';
+import { MAX_TEXT_LENGTH, NS, OUTPUT, SYS } from '../core/protocol.js';
 import { loadChannel } from '../channels/index.js';
 
 /**
@@ -96,6 +102,9 @@ export function createChannelHost({ room, players, stage }) {
       onMessage: (type, fn) => events.on(`${id}:${type}`, fn),
       send: (type, data, to) => room.send(id, type, data, to),
       vibrate: (playerId, pattern) => room.send(NS.OUTPUT, OUTPUT.VIBRATE, { pattern }, playerId),
+      askText: (playerId, { label, value = '', maxLength = MAX_TEXT_LENGTH }) =>
+        room.send(NS.OUTPUT, OUTPUT.ASK_TEXT, { label, value, maxLength }, playerId),
+      endText: (playerId) => room.send(NS.OUTPUT, OUTPUT.END_TEXT, {}, playerId),
     };
 
     const teardown = channel.mount(root, api);

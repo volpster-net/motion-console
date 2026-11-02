@@ -83,15 +83,18 @@ Every message is one envelope:
 }
 ```
 
-| `ch`           | `type`    | Direction                | `d`                                                                                                       |
-| -------------- | --------- | ------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `sys`          | `hello`   | controller → console     | `{}`                                                                                                      |
-| `sys`          | `welcome` | console → one controller | `{ slot: 1-4 \| null, channel }`                                                                          |
-| `sys`          | `channel` | console → all            | `{ id }` (active channel changed)                                                                         |
-| `input`        | `motion`  | controller → console     | `{ alpha, beta, gamma, gx, gy, gz, t }`: see below                                                        |
-| `input`        | `button`  | controller → console     | `{ id: 'a' \| 'recenter' \| 'home' \| 'up' \| 'down' \| 'left' \| 'right' \| 'a' \| 'b', down: boolean }` |
-| `output`       | `vibrate` | console → one controller | `{ pattern }`, as for `navigator.vibrate()`, ≤ 1 s                                                        |
-| `<channel id>` | anything  | either way               | defined by that channel                                                                                   |
+| `ch`           | `type`     | Direction                | `d`                                                                                                          |
+| -------------- | ---------- | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `sys`          | `hello`    | controller → console     | `{}`                                                                                                         |
+| `sys`          | `welcome`  | console → one controller | `{ slot: 1-4 \| null, channel }`                                                                             |
+| `sys`          | `channel`  | console → all            | `{ id }` (active channel changed)                                                                            |
+| `input`        | `motion`   | controller → console     | `{ alpha, beta, gamma, gx, gy, gz, t }`: see below                                                           |
+| `input`        | `button`   | controller → console     | `{ id: 'a' \| 'recenter' \| 'home' \| 'up' \| 'down' \| 'left' \| 'right' \| 'a' \| 'b', down: boolean }`    |
+| `output`       | `vibrate`  | console → one controller | `{ pattern }`, as for `navigator.vibrate()`, ≤ 1 s                                                           |
+| `output`       | `ask-text` | console → one controller | `{ label, value, maxLength }`: show a text box (with the phone's keyboard) over the buttons                  |
+| `output`       | `end-text` | console → one controller | `{}`: close the text box                                                                                     |
+| `input`        | `text`     | controller → console     | `{ value, done }`: sent on every keystroke, and once more with `done: true` on Done; read with `parseText()` |
+| `<channel id>` | anything   | either way               | defined by that channel                                                                                      |
 
 `alpha`, `beta`, and `gamma` are the phone's raw rotation rate in degrees per second
 ([`DeviceMotionEvent.rotationRate`](https://developer.mozilla.org/docs/Web/API/DeviceMotionEvent/rotationRate)).
@@ -217,8 +220,11 @@ launcher menu; nothing else changes. [`src/games/game.js`](src/games/game.js) ha
   ```
 
 `controller` lets a game see the players (`players.list()`, `players.onChange()`), hear their phones
-(`onInput(INPUT.MOTION | INPUT.BUTTON, …)`), and buzz them (`vibrate(playerId, pattern)`). Use the
-shared aim tracker in `src/aim/` for anything that points.
+(`onInput(INPUT.MOTION | INPUT.BUTTON | INPUT.TEXT, …)`), buzz them (`vibrate(playerId, pattern)`),
+and ask one of them to type something, like their name (`askText(playerId, { label, maxLength })`,
+then `endText(playerId)`; any text box still open is closed when the game stops). Typed text is
+untrusted: clean it with `parseText()` and escape it before it goes into HTML. Use the shared aim
+tracker in `src/aim/` for anything that points.
 
 ### The launcher
 
@@ -366,6 +372,40 @@ angles, air drag, and the fence in feet. The hit physics and the swing detector 
 A full 10-frame game of ten-pin bowling on a 3D lane (three.js), with real scoring: strikes,
 spares, and the 10th frame's bonus balls.
 
+Before the first ball ([`setup.js`](src/games/bowling/setup.js)):
+
+- **Landing screen**: a bouncing **BOWLING** logo with wobbling pins over a demo, like an arcade
+  cabinet's attract mode ([`attract.js`](src/games/bowling/attract.js)). The bowlers take turns
+  rolling on the real physics: Rocco blasts a straight strike, Ziggy hooks one huge and leaves the
+  10 pin, Earl curves in a gentle strike, and Lola hooks one in left-handed. Strikes play the big
+  screen's clip (quietly) in place of the logo. The demo rolls are scripted (speed, angle, hook, and
+  a seed for the pin bounces) and stepped at a fixed rate, so they always come out the same;
+  `attract.test.js` checks they still do. **Press A to Start.**
+- **Choose your bowler**: all four line up on the approach, seen from the lane, with a card each
+  below. The D-pad picks; the picked bowler steps forward into a spotlight and lifts their ball.
+  Each has three stats from 1 to 5, adding up to 10
+  ([`characters.js`](src/games/bowling/characters.js)), and the effects are deliberately light:
+
+  | Bowler | Power | Hook | Control | Look                                      |
+  | ------ | ----- | ---- | ------- | ----------------------------------------- |
+  | Rocco  | 5     | 2    | 3       | buzz cut, red shirt, black ball           |
+  | Ziggy  | 3     | 5    | 2       | spiky orange hair, purple                 |
+  | Earl   | 2     | 3    | 5       | grey fringe and mustache, teal, blue ball |
+  | Lola   | 4     | 3    | 3       | ponytail with a yellow bow, pink          |
+
+  **Power** makes the ball faster for the same swing (4% a point above or below 3), **hook** makes
+  the lane bend a spinning ball harder (15% a point), and **control** shrinks how far a wobbly swing
+  pulls the ball off your chosen line (20% a point). `CONFIG.stats` sets all three.
+
+- **Your name**: the phone swaps its buttons for a text box and its own keyboard (the new
+  `output/ask-text` message), and the name appears on the TV as you type. Tap **Done**; leave it
+  empty to bowl as the character. The name goes on the scorecard.
+- **Which hand**: left or right with the D-pad, and the bowler swaps the ball into that hand. A
+  left-hander is the right-hander's mirror image: they stand just right of the ball, slide on the
+  right foot, and count boards from the left edge.
+
+**B** goes back a step. After a game, **A** starts the setup again from choosing a bowler.
+
 - **Line up** with the phone's **D-pad**: left/right steps along the foul line a board at a time
   (hold to keep stepping; the readout shows your board, 20 is the middle). Press **X** to switch
   left/right to **angling** the shot (the guide line turns yellow and swings), and **X** again to
@@ -379,7 +419,7 @@ spares, and the 10th frame's bonus balls.
 - **Hook**: twist your wrist like a doorknob as you let go. Clockwise hooks right, anticlockwise
   hooks left. Like a real oiled lane, the ball skids straight for the first 12 m and only curves
   on the dry wood near the pins.
-- **Your bowler** (Home Run Derby's cartoon player, in your colour) stands behind the foul line
+- **Your bowler** (Home Run Derby's cartoon player, dressed as the character you picked) stands behind the foul line
   cradling the ball. Hold A and they walk a four-step approach into a slide, and their bowling arm
   **follows your real arm**: the phone's forward/back tip speed is added up into the arm's angle,
   so your backswing is their backswing. The ball leaves from their hand, wherever it is when you
@@ -472,9 +512,13 @@ src/
       sounds.js             sound effects
     bowling/                Milestone 7: Bowling
       meta.js               name, description, and tile art for the menu
-      index.js              CONFIG, screens, rolling, scorecard, and the game loop
+      index.js              screens, rolling, scorecard, and the game loop
+      config.js             CONFIG: every setting, in one place
+      setup.js              landing screen, then picking bowler, name, and hand
+      attract.js            the landing screen's scripted demo rolls (tested)
+      characters.js         the four bowlers, their looks and stats (pure, tested)
       lane.js               ball, hook, and pin physics, seen from above (pure, tested)
-      bowler.js             the bowler's approach, slide, and phone-driven arm (pure, tested)
+      bowler.js             approach, slide, phone-driven arm, left-handed mirror (pure, tested)
       throw.js              reading speed, aim, and spin from the swing (pure, tested)
       scoring.js            ten-pin scoring and the 10th frame (pure, tested)
       render.js             three.js drawing: lane, pins, ball, camera

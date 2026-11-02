@@ -1,12 +1,17 @@
 /**
- * Bowling: a full 10-frame game on a 3D lane. Point your phone left or right
- * to line up along the foul line, then hold A to pick up the ball, swing
- * your arm back and forward underhand, and let go of A to roll. Swing
- * faster for a faster ball; twist your wrist as you let go to hook it.
+ * Bowling: a full 10-frame game on a 3D lane. First pick a bowler, type your
+ * name on your phone, and say which hand you bowl with. Then line up along
+ * the foul line with the D-pad, hold A to pick up the ball, swing your arm
+ * back and forward underhand, and let go of A to roll. Swing faster for a
+ * faster ball; twist your wrist as you let go to hook it.
  *
  * Files in this folder:
- *   index.js    this file: settings, screens, rolling, and the game loop
- *   lane.js     the ball and pins seen from above: physics, hooks, pins knocking pins (tested)
+ *   index.js       this file: screens, rolling, and the game loop
+ *   config.js      every setting, in one place
+ *   setup.js       the landing screen, then picking your bowler, name, and hand
+ *   attract.js     the landing screen's demo: the bowlers taking turns (tested)
+ *   characters.js  the four bowlers and their stats (tested)
+ *   lane.js        the ball and pins seen from above: physics, hooks, pins knocking pins (tested)
  *   throw.js    reading speed, aim, and spin from the swing (tested)
  *   scoring.js  ten-pin scoring: strikes, spares, the 10th frame (tested)
  *   bowler.js   the bowler's body on the approach, swinging with the phone (tested)
@@ -16,136 +21,22 @@
  */
 import './bowling.css';
 import { createAimTracker, loadAimSettings } from '../../aim/index.js';
-import { playerColor, playerLabel } from '../../core/players.js';
 import { BUTTONS, INPUT } from '../../core/protocol.js';
 import { createPersonalBest } from '../shared/personal-best.js';
 import { STANCE_ARM, bowlerPose } from './bowler.js';
+import { CHARACTERS, applyStats, statEffects } from './characters.js';
 import { createClipScreen } from './clips.js';
 import { isSplit, laneSettled, rackPins, rollBall, standingPins, stepLane } from './lane.js';
 import meta from './meta.js';
 import { createRenderer } from './render.js';
 import { nextRoll, scorecard, totalScore } from './scoring.js';
 import { createSounds } from './sounds.js';
+import { createSetup } from './setup.js';
 import { createThrowMemory, releaseBall } from './throw.js';
+import { CONFIG } from './config.js';
 
-/**
- * Every number that shapes how the game feels, in one place. Distances are
- * in metres and match a real lane; times are in milliseconds unless they say
- * otherwise.
- */
-export const CONFIG = {
-  /** The lane and the physics on it (lane.js explains each one). */
-  lane: {
-    laneWidth: 1.054,
-    gutterWidth: 0.235,
-    /** From the foul line to the head pin: 60 feet. */
-    headPinZ: 18.29,
-    /** Pins stand 12 inches apart. */
-    pinSpacing: 0.3048,
-    /** The back edge of the pin deck, where pins and the ball drop into the pit. */
-    pitZ: 19.35,
-    kickbackReach: 0.4,
-    ballRadius: 0.108,
-    ballMass: 6.8,
-    ballDrag: 0.12,
-    pinRadius: 0.0605,
-    fallenPinRadius: 0.1,
-    pinMass: 1.5,
-    pinFriction: 4,
-    pinBounce: 0.45,
-    bounceVariety: 0.15,
-    wallBounce: 0.5,
-    /** Pushed faster than this (m/s), a pin falls; slower, it only wobbles. */
-    knockSpeed: 0.6,
-    wobbleFadeS: 0.5,
-    restSpeed: 0.03,
-    /** Stop waiting for pins to settle this long (s) after the ball reaches them. */
-    maxSettleS: 3,
-    /** The oil pattern: the ball skids straight for this far… */
-    oilLength: 12,
-    /** …then the hook builds up over this many metres… */
-    hookRamp: 3,
-    /** …to this much sideways pull (m/s²) at full spin. */
-    hookAccel: 1.6,
-  },
-
-  /** Reading the throw (throw.js explains each one). Swing speeds are °/s. */
-  throw: {
-    swingWindowMs: 250,
-    aimWindowMs: 120,
-    spinWindowMs: 180,
-    weakest: 100,
-    strongest: 700,
-    /** Letting go while swinging slower than this puts the ball back down, with a hint. */
-    minSwing: 90,
-    /** Ball speeds (m/s) for the weakest and strongest swings: about 10 and 21 mph. */
-    slowestBall: 4.5,
-    fastestBall: 9.5,
-    turnDeadzone: 25,
-    degreesPerTurn: 0.015,
-    maxAngle: 3.5,
-    twistDeadzone: 60,
-    fullTwist: 450,
-  },
-
-  /**
-   * Lining up with the D-pad: left/right steps along the foul line a board at
-   * a time (a lane is 39 boards), or turns the aim after pressing A. Holding
-   * a direction repeats.
-   */
-  stance: {
-    boardsPerStep: 1,
-    /** Degrees per step when angling, and the widest angle either side. */
-    angleStep: 0.25,
-    maxAngle: 4,
-    repeatDelayMs: 350,
-    repeatEveryMs: 70,
-  },
-
-  /** The bowler on screen (bowler.js). */
-  bowler: {
-    /** Holding A walks the four-step approach, taking this long to reach the slide. */
-    approachMs: 1400,
-    /** After letting go, the arm carries on up to here… */
-    followThroughDeg: 150,
-    /** …easing in over about this long. */
-    followThroughMs: 160,
-  },
-
-  /**
-   * Holding A charges a meter that swings up and down; let go to roll.
-   * 'auto' allows it only for phones that send no motion data (no gyroscope),
-   * so everyone else has to make the bowling motion. 'always' or 'never' to override.
-   */
-  charge: { mode: 'auto', cycleMs: 1600 },
-
-  timing: {
-    /** How long the result shows before the next ball. */
-    resultMs: 1700,
-    strikeResultMs: 2400,
-    /** Give up on a roll this long (s) after release, whatever the pins are doing. */
-    maxRollS: 9,
-    /** Ignore the trigger this long after the game ends. */
-    gameOverLockMs: 1500,
-    /** A short beat after a big-screen clip ends, before the next ball. */
-    afterClipMs: 250,
-    /** How often a slice of rolling rumble plays. */
-    rumbleEveryMs: 110,
-  },
-
-  vibration: {
-    grab: 12,
-    release: 25,
-    hit: 35,
-    strike: [70, 40, 70, 40, 140],
-    spare: [50, 30, 90],
-  },
-
-  sound: { volume: 0.45 },
-
-  /** The big-screen cartoon clips (clips.js) for strikes, spares, and turkeys. */
-  clips: { enabled: true },
-};
+// Every number that shapes how the game feels lives in config.js.
+export { CONFIG };
 
 // The name and description live in meta.js, so the launcher can show them
 // without loading the game.
@@ -185,6 +76,8 @@ export default { id, name, description, start, stop, pause, resume };
 /** A run of strikes has a name. */
 const STRIKE_NAMES = { 2: 'Double!', 3: 'Turkey!' };
 
+const escapeHtml = (text) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 /**
  * @param {HTMLElement} container
  * @param {import('../game.js').GameController} controller
@@ -215,9 +108,11 @@ function createSession(container, controller) {
   const sounds = createSounds(CONFIG.sound);
   const best = createPersonalBest(id);
   const memory = createThrowMemory(CONFIG.throw);
+  /** The landing screen's demo plays clips too, but quietly. */
+  let clipSounds = true;
   const clips = createClipScreen(
     /** @type {HTMLCanvasElement} */ (root.querySelector('.bw-clip')),
-    (sound) => sounds[sound]?.(),
+    (sound) => clipSounds && sounds[sound]?.(),
   );
   const cleanups = [() => renderer.destroy()];
 
@@ -254,13 +149,18 @@ function createSession(container, controller) {
    */
   let clock = 0;
   /**
-   * @type {{ name: 'title' }
+   * @type {{ name: 'setup' }
    *   | { name: 'aiming' }
    *   | { name: 'rolling' }
    *   | { name: 'result', at: number, waitMs: number }
    *   | { name: 'over', at: number }}
    */
-  let phase = { name: 'title' };
+  let phase = { name: 'setup' };
+  /** Who's bowling, as picked in the setup. */
+  let bowler = { character: CHARACTERS[0], name: CHARACTERS[0].name, hand: 'right' };
+  /** What their stats do (characters.js), and the lane as they roll on it: their hook bends the ball more or less. */
+  let effects = statEffects(bowler.character, CONFIG.stats);
+  let laneConfig = CONFIG.lane;
   /** Pins knocked down by each ball so far. */
   let rolls = [];
   /** The ball about to be (or being) rolled. */
@@ -305,32 +205,49 @@ function createSession(container, controller) {
    */
   let pendingRelease = false;
 
-  function showTitle() {
-    phase = { name: 'title' };
-    root.dataset.phase = 'title';
-    const player = activePlayer();
-    screen.innerHTML = `
-      <h1>${name}</h1>
-      <p>${description}</p>
-      <p class="bw-rules">
-        Use the <b>D-pad</b> to step left or right; press <b>X</b> to switch to angling your
-        shot, and hold <b>up</b> to look at the pins. <b>Hold A</b> to pick up the ball,
-        <b>swing your arm back and forward</b> underhand, and <b>let go of A</b> to roll it.
-        Swing faster for a faster ball. <b>Twist your wrist</b> like a doorknob as you let go to
-        hook it: clockwise curves right, anticlockwise curves left.
-      </p>
-      <p class="bw-cta">${
-        player
-          ? `<span class="bw-player" style="--player: ${playerColor(player.slot)}">${playerLabel(player.slot)}</span> Press A to start`
-          : 'Scan the QR code with your phone to join'
-      }</p>
-      <p class="bw-hint">Aim for the pocket: just to the right of the head pin.${
-        personalBest ? ` Your best game: <b>${personalBest}</b>.` : ''
-      }</p>`;
+  // ---- Before the game: landing screen, bowler, name, and hand (setup.js) --
+  const setup = createSetup({
+    screen,
+    root,
+    onLeaveLanding: () => clips.stop(),
+    config: CONFIG,
+    controller,
+    activePlayer,
+    sounds,
+    personalBest: () => personalBest,
+    onDemo: demo,
+    onStart: startGame,
+  });
+
+  /** Back to the setup: the landing screen, or (after a game) choosing a bowler. */
+  function showSetup(from) {
+    phase = { name: 'setup' };
+    root.dataset.phase = 'setup';
+    rolls = [];
+    lane = null;
+    pins = rackPins(CONFIG.lane);
+    clips.stop();
+    readout.textContent = '';
+    setup.begin(from);
     drawCard();
   }
 
-  function startGame() {
+  /** The landing screen's demo rolls: a crash as they hit, and the big screen for a strike. */
+  function demo({ type }) {
+    if (type === 'crash') sounds.crash(7);
+    if (type === 'strike' && CONFIG.clips.enabled) {
+      clipSounds = false;
+      clips.play('strike', clock);
+    }
+  }
+
+  /** @param {import('./setup.js').Choice} choice */
+  function startGame(choice) {
+    bowler = choice;
+    effects = statEffects(choice.character, CONFIG.stats);
+    laneConfig = { ...CONFIG.lane, hookAccel: CONFIG.lane.hookAccel * effects.hook };
+    clipSounds = true;
+    clips.stop();
     rolls = [];
     strikeStreak = 0;
     screen.innerHTML = '';
@@ -380,12 +297,14 @@ function createSession(container, controller) {
   }
 
   /**
-   * Bowlers count boards from the right edge (for a right-hander), 1 to 39;
-   * the middle is board 20.
+   * Bowlers count boards from their bowling hand's edge, 1 to 39: a
+   * right-hander from the right, a left-hander from the left. The middle is board 20.
    */
   function boardOf(x) {
     const board = CONFIG.lane.laneWidth / 39;
-    return Math.round((CONFIG.lane.laneWidth / 2 - x) / board + 0.5);
+    const fromEdge =
+      bowler.hand === 'left' ? CONFIG.lane.laneWidth / 2 + x : CONFIG.lane.laneWidth / 2 - x;
+    return Math.round(fromEdge / board + 0.5);
   }
 
   const describeAngle = (angleDeg) =>
@@ -456,7 +375,7 @@ function createSession(container, controller) {
     const strikes = frames.reduce((n, f) => n + f.marks.filter((m) => m === 'X').length, 0);
     const spares = frames.reduce((n, f) => n + f.marks.filter((m) => m === '/').length, 0);
     screen.innerHTML = `
-      <p class="eyebrow">Game over</p>
+      <p class="eyebrow">Game over · ${escapeHtml(bowler.name)}</p>
       <h1 class="bw-final">${total}</h1>
       ${isNewBest ? '<p class="bw-best">New personal best!</p>' : ''}
       <dl class="bw-results">
@@ -464,15 +383,17 @@ function createSession(container, controller) {
         <div><dt>Spares</dt><dd>${spares}</dd></div>
         <div><dt>Personal best</dt><dd>${personalBest}</dd></div>
       </dl>
-      <p class="bw-cta">Press A to bowl again</p>`;
+      <p class="bw-cta">Press <kbd>A</kbd> to bowl again</p>`;
     drawCard();
   }
 
   // ---- The scorecard ------------------------------------------------------
   function drawCard() {
     const frames = scorecard(rolls);
-    const playing = phase.name !== 'title' && phase.name !== 'over';
+    const playing = phase.name !== 'setup' && phase.name !== 'over';
+    card.style.setProperty('--shirt', bowler.character.shirt);
     card.innerHTML =
+      `<div class="bw-frame is-name"><small aria-hidden="true">&nbsp;</small><b>${escapeHtml(bowler.name)}</b></div>` +
       frames
         .map((frame, f) => {
           const boxes = f === 9 ? 3 : 2;
@@ -522,8 +443,9 @@ function createSession(container, controller) {
    */
   function roll(release) {
     const player = activePlayer();
-    // The angle you chose, plus whatever sideways drift the swing added.
-    const rolled = { ...release, angleDeg: aimAngle + release.angleDeg };
+    // The angle you chose, plus whatever sideways drift the swing added, as your bowler rolls it.
+    const bowled = applyStats(release, effects);
+    const rolled = { ...bowled, angleDeg: aimAngle + bowled.angleDeg };
     lane = rollBall({ ...rolled, x: holdX }, pins);
     // It leaves from the bowler's hand: at the foul line after the full approach, further back
     // if they let go early.
@@ -650,19 +572,22 @@ function createSession(container, controller) {
     controller.onInput(INPUT.BUTTON, ({ id: button, down }, { player }) => {
       if (paused) return;
       if (player.id !== activePlayer()?.id) return;
-      if (button === BUTTONS.A) trigger(player, down);
+      if (phase.name === 'setup') setup.button(button, down);
+      else if (button === BUTTONS.A) trigger(player, down);
       else press(button, down);
     }),
+    controller.onInput(INPUT.TEXT, ({ value, done }, { player }) => {
+      if (!paused && phase.name === 'setup') setup.text(value, done === true, player.id);
+    }),
     controller.players.onChange(() => {
-      if (phase.name === 'title') showTitle();
+      if (phase.name === 'setup') setup.playersChanged();
     }),
   );
 
   /** The trigger: starts games; while lining up, holding it picks up the ball and letting go rolls. */
   function trigger(player, down) {
-    if (phase.name === 'title' && down) return startGame();
     if (phase.name === 'over' && down && clock - phase.at >= CONFIG.timing.gameOverLockMs) {
-      return startGame();
+      return showSetup('choose');
     }
     if (phase.name !== 'aiming') return;
     if (mayCharge(player)) {
@@ -735,10 +660,20 @@ function createSession(container, controller) {
   /** Every joint of the bowler right now. */
   function currentPose() {
     const walk = walkStartedAt === null ? 0 : (clock - walkStartedAt) / CONFIG.bowler.approachMs;
-    return bowlerPose({ x: holdX, walk, armDeg, holding: walkStartedAt !== null });
+    return bowlerPose({
+      x: holdX,
+      walk,
+      armDeg,
+      holding: walkStartedAt !== null,
+      hand: bowler.hand,
+    });
   }
 
   function advance(dt) {
+    if (phase.name === 'setup') {
+      setup.update(dt);
+      return;
+    }
     // No gyroscope: the arm swings with the charge meter instead.
     if (chargingSince !== null) armDeg = -60 + 170 * chargeAt();
     // After letting go, the arm sweeps on up into the follow-through.
@@ -756,22 +691,27 @@ function createSession(container, controller) {
     if (pendingRelease) throwFromSwing();
 
     if (phase.name === 'rolling' && lane) {
-      react(stepLane(lane, dt / 1000, CONFIG.lane));
+      react(stepLane(lane, dt / 1000, laneConfig));
       const ball = lane.ball;
       if (!ball.inPit && clock - lastRumbleAt >= CONFIG.timing.rumbleEveryMs) {
         lastRumbleAt = clock;
         sounds.roll(Math.hypot(ball.vx, ball.vz), ball.gutter);
       }
-      if (laneSettled(lane, CONFIG.lane) || lane.time > CONFIG.timing.maxRollS) endRoll();
+      if (laneSettled(lane, laneConfig) || lane.time > CONFIG.timing.maxRollS) endRoll();
     } else if (phase.name === 'result' && clock - phase.at >= phase.waitMs) {
       setUpBall();
     }
   }
 
   function draw(now) {
-    const player = activePlayer();
+    if (phase.name === 'setup') {
+      renderer.draw({ now, ...setup.view() });
+      clips.update(clock);
+      return;
+    }
     const aiming = phase.name === 'aiming';
     const ballNearPins = lane && (lane.ball.z > CONFIG.lane.headPinZ - 4 || lane.ball.inPit);
+    const rolled = phase.name === 'rolling' || phase.name === 'result';
     renderer.draw({
       now,
       view:
@@ -782,26 +722,22 @@ function createSession(container, controller) {
           : phase.name === 'rolling'
             ? 'follow'
             : 'approach',
-      holdX,
-      aimAngle,
-      adjusting,
-      holding: holdingSince !== null || chargingSince !== null,
-      showGuide: aiming,
-      lane: phase.name === 'rolling' || phase.name === 'result' ? lane : null,
+      figures: [{ character: bowler.character, pose: currentPose(), holdingBall: !rolled }],
+      guide: aiming ? { holdX, aimAngle, angling: adjusting === 'angle' } : null,
+      lane: rolled ? lane : null,
       pins,
       pinTime: lane?.time ?? 0,
-      ballColor: player ? playerColor(player.slot) : '#6c3bd1',
-      bowler: currentPose(),
     });
     clips.update(clock);
     if (chargingSince !== null) readout.textContent = `Power ${Math.round(chargeAt() * 100)}%`;
   }
 
-  showTitle();
+  showSetup('landing');
 
   return {
     pause() {
       paused = true;
+      setup.pause();
     },
 
     /** The game clock simply stopped while paused, so there's nothing to shift. */
@@ -816,9 +752,11 @@ function createSession(container, controller) {
       memory.clear();
       lastFrameAt = null;
       paused = false;
+      setup.resume();
     },
 
     destroy() {
+      setup.destroy();
       for (const cleanup of cleanups) cleanup();
       container.replaceChildren();
     },

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createEnvelope, parseEnvelope, parseVibration, PROTOCOL_VERSION } from './protocol.js';
+import {
+  createEnvelope,
+  MAX_TEXT_LENGTH,
+  parseEnvelope,
+  parseText,
+  parseVibration,
+  PROTOCOL_VERSION,
+} from './protocol.js';
 
 describe('protocol envelopes', () => {
   const base = { ch: 'input', type: 'motion', from: 'p_abc', seq: 7, data: { alpha: 1 } };
@@ -56,5 +63,30 @@ describe('parseVibration', () => {
     ['too many steps', Array(11).fill(10)],
   ])('rejects %s', (_, pattern) => {
     expect(parseVibration(pattern)).toBeNull();
+  });
+});
+
+describe('parseText', () => {
+  it('keeps ordinary names as they are', () => {
+    expect(parseText('Bill')).toBe('Bill');
+    expect(parseText('Zoë 🎳')).toBe('Zoë 🎳');
+  });
+
+  it('drops control characters and squashes spaces', () => {
+    expect(parseText('  Al\n\tBundy\u0000 ')).toBe('Al Bundy ');
+    expect(parseText('‮evil')).toBe('evil');
+  });
+
+  it('cuts to the length asked for, never past the hard limit', () => {
+    expect(parseText('Bartholomew', 4)).toBe('Bart');
+    expect(parseText('x'.repeat(100), 1000)).toHaveLength(MAX_TEXT_LENGTH);
+    // An emoji counts as one character and isn't split in half.
+    expect(parseText('🎳🎳🎳', 2)).toBe('🎳🎳');
+  });
+
+  it('turns anything that is not a string into empty text', () => {
+    expect(parseText(42)).toBe('');
+    expect(parseText(null)).toBe('');
+    expect(parseText({ toString: () => 'x' })).toBe('');
   });
 });
