@@ -14,6 +14,7 @@ import { createAimTracker, loadAimSettings } from '../../aim/index.js';
 import { playerColor, playerLabel } from '../../core/players.js';
 import { BUTTONS, INPUT } from '../../core/protocol.js';
 import meta from './meta.js';
+import { trackGameCompleted } from '../../analytics.js';
 import { createPersonalBest } from '../shared/personal-best.js';
 import { createRenderer, KIND_COLORS } from './render.js';
 import { createRound } from './round.js';
@@ -280,6 +281,7 @@ function createSession(container, controller) {
 
   function showResults(round, now) {
     const results = round.results();
+    trackGameCompleted(id, results.score);
     const isNewBest = results.score > personalBest;
     if (isNewBest) {
       personalBest = results.score;

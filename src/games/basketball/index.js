@@ -14,6 +14,7 @@ import './basketball.css';
 import { createAimTracker, loadAimSettings } from '../../aim/index.js';
 import { playerColor, playerLabel } from '../../core/players.js';
 import { BUTTONS, INPUT } from '../../core/protocol.js';
+import { trackGameCompleted } from '../../analytics.js';
 import { createPersonalBest } from '../shared/personal-best.js';
 import {
   ballIsDone,
@@ -340,6 +341,7 @@ function createSession(container, controller) {
   }
 
   function showResults(now) {
+    trackGameCompleted(id, stats.score);
     const isNewBest = stats.score > personalBest;
     if (isNewBest) {
       personalBest = stats.score;

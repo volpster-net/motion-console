@@ -18,6 +18,7 @@ import './baseball.css';
 import { loadAimSettings } from '../../aim/index.js';
 import { playerColor, playerLabel } from '../../core/players.js';
 import { BUTTONS, INPUT } from '../../core/protocol.js';
+import { trackGameCompleted } from '../../analytics.js';
 import { createPersonalBest } from '../shared/personal-best.js';
 import { choosePitch, contactFrom, launch, stepFlight, toFeet } from './field.js';
 import meta from './meta.js';
@@ -470,6 +471,7 @@ function createSession(container, controller) {
   }
 
   function showResults(now) {
+    trackGameCompleted(id, stats.homers);
     const newHomerBest = stats.homers > recordHomers;
     const longestFt = Math.round(toFeet(stats.longest));
     const newLongestBest = longestFt > recordLongest;

@@ -8,6 +8,21 @@
       content="A Wii-inspired browser console. Scan the code with your phone to use it as a motion controller."
     />
     <title>Motion Console</title>
+    <!-- Google Analytics 4. Add ?debug_ga=1 to the URL to see events in GA4 DebugView. -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-LS16YBS8NR"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+      gtag('js', new Date());
+      gtag('set', { page_role: 'console' });
+      gtag(
+        'config',
+        'G-LS16YBS8NR',
+        new URLSearchParams(location.search).get('debug_ga') === '1' ? { debug_mode: true } : {},
+      );
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

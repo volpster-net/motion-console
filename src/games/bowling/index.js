@@ -22,6 +22,7 @@
 import './bowling.css';
 import { createAimTracker, loadAimSettings } from '../../aim/index.js';
 import { BUTTONS, INPUT } from '../../core/protocol.js';
+import { trackGameCompleted } from '../../analytics.js';
 import { createPersonalBest } from '../shared/personal-best.js';
 import { STANCE_ARM, bowlerPose } from './bowler.js';
 import { CHARACTERS, applyStats, statEffects } from './characters.js';
@@ -361,6 +362,7 @@ function createSession(container, controller) {
 
   function finish() {
     const total = totalScore(rolls);
+    trackGameCompleted(id, total);
     const isNewBest = total > personalBest;
     if (isNewBest) {
       personalBest = total;

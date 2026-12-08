@@ -1,5 +1,6 @@
 import '../ui/base.css';
 import './controller.css';
+import { track } from '../analytics.js';
 import { createClientId, normalizeRoomCode } from '../core/ids.js';
 import { playerColor, playerLabel } from '../core/players.js';
 import { BUTTONS, INPUT, NS, OUTPUT, parseText, parseVibration, SYS } from '../core/protocol.js';
@@ -132,10 +133,14 @@ function runSession(room, sensor) {
   let consoleSessions = consoleSessionsIn(room.peers());
   const sayHello = () => room.send(NS.SYS, SYS.HELLO, {});
   const textBox = createTextBox(room);
+  let paired = false;
 
   room.on('message', (msg) => {
     if (msg.ch === NS.SYS && msg.type === SYS.WELCOME) {
       setPlayer(msg.d.slot);
+      // Once per page load: a reconnecting console sends WELCOME again.
+      if (!paired) track('phone_paired', { player_number: msg.d.slot ?? 0 });
+      paired = true;
       vibrate(40);
     }
     // Games can buzz this phone, e.g. harder for a hit than a miss.

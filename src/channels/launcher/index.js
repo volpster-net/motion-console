@@ -26,6 +26,7 @@
  * to unsubscribe is cleaned up too.
  */
 import './launcher.css';
+import { gameName, track } from '../../analytics.js';
 import { BUTTONS, INPUT } from '../../core/protocol.js';
 import { listGames, loadGame } from '../../games/index.js';
 import { createMenu } from './menu.js';
@@ -103,6 +104,7 @@ export default {
       setGameParam(id);
       try {
         game.start(container, scope.controller);
+        track('game_started', { game_name: gameName(id) });
       } catch (err) {
         console.error(err);
         goHome(`${game.name} hit a problem and was closed. ${err.message}`);

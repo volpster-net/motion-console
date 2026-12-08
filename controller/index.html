@@ -8,6 +8,26 @@
     />
     <meta name="theme-color" content="#eef1f5" />
     <title>Controller · Motion Console</title>
+    <!-- Google Analytics 4. Add ?debug_ga=1 to the URL to see events in GA4 DebugView. -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-LS16YBS8NR"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+      gtag('js', new Date());
+      // Never send the room code: report this page's address without ?room=.
+      // (The tag's automatic first page_view ignores this; GA4's "Redact data"
+      // setting for the `room` query parameter covers that one.)
+      var gaUrl = new URL(location.href);
+      gaUrl.searchParams.delete('room');
+      gtag('set', { page_role: 'controller', page_location: gaUrl.href });
+      gtag(
+        'config',
+        'G-LS16YBS8NR',
+        new URLSearchParams(location.search).get('debug_ga') === '1' ? { debug_mode: true } : {},
+      );
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

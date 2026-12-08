@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import '../ui/base.css';
 import './console.css';
 import { DEFAULT_CHANNEL, listChannelIds } from '../channels/index.js';
+import { track } from '../analytics.js';
 import { createClientId, generateRoomCode, normalizeRoomCode } from '../core/ids.js';
 import { playerColor, playerLabel } from '../core/players.js';
 import { NS, SYS } from '../core/protocol.js';
@@ -56,6 +57,10 @@ function getConsoleId() {
 function controllerUrl(code) {
   const url = new URL('controller/', new URL(import.meta.env.BASE_URL, location.origin));
   url.searchParams.set('room', code);
+  // Only `room` goes into the QR code (no UTM tags), plus the GA debug flag when testing.
+  if (new URLSearchParams(location.search).get('debug_ga') === '1') {
+    url.searchParams.set('debug_ga', '1');
+  }
   return url.href;
 }
 
@@ -128,7 +133,10 @@ async function main() {
 
   room.on('message', (msg) => {
     if (msg.ch === NS.SYS && msg.type === SYS.HELLO) {
+      const isNew = !players.get(msg.from);
       const player = players.admit(msg.from);
+      // player_number 0 means the room was full and the phone is spectating.
+      if (isNew) track('phone_paired', { player_number: player.slot ?? 0 });
       room.send(NS.SYS, SYS.WELCOME, { slot: player.slot, channel: host.activeId }, msg.from);
     }
   });
