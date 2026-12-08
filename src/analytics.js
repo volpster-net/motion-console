@@ -26,7 +26,11 @@ export function track(eventName, params = {}) {
     if (typeof window === 'undefined' || typeof window.gtag !== 'function') return;
     // 'controller' on the phone page, 'console' on the big screen.
     const pageRole = location.pathname.includes('/controller') ? 'controller' : 'console';
-    window.gtag('event', eventName, { ...params, page_role: pageRole });
+    const event = { ...params, page_role: pageRole };
+    // ?debug_ga=1: tag each event for GA4 DebugView. The Google tag ignores
+    // debug_mode in gtag('config'), but honors it on the event itself.
+    if (new URLSearchParams(location.search).get('debug_ga') === '1') event.debug_mode = true;
+    window.gtag('event', eventName, event);
   } catch {
     // Never let analytics break the game.
   }
